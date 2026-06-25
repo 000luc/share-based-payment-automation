@@ -79,19 +79,27 @@
 ## 项目结构
 
 ```
-├── core.py                    # 核心计算引擎（~4200行），整合全部逻辑
+├── core.py                    # 顶层入口 + 主流程编排 + 增量更新逻辑
+├── core_pkg/                  # 核心模块包（模块化拆分）
+│   ├── __init__.py            #   统一导出
+│   ├── config_loader.py       #   全局参数 + 配置加载（config.json）
+│   ├── reader.py              #   所有数据读取函数
+│   ├── calculator.py          #   计算逻辑（加速法/递延所得税/离职确认）
+│   └── generator.py           #   输出生成（EAS模板/季度工作簿/自检）
 ├── gui.py                     # tkinter GUI界面（~800行）
+├── config.json                # ★ 业务参数配置文件（授予日/科目/公司映射等）
 ├── CLAUDE.md                  # Claude Code项目指引（含完整业务逻辑说明）
 ├── 使用教程.md                 # 最终用户操作手册
 ├── 股份支付计提工具.spec        # PyInstaller打包配置
+├── tests/
+│   └── test_calculator.py     # 核心计算函数单元测试
 ├── docs/
-│   └── 需求说明.md             # 完整需求文档（业务逻辑、数据流、表结构）
-├── dist/
-│   └── 股份支付计提工具.exe      # 编译后的可执行文件（.gitignore排除）
-├── input/                     # 真实输入数据（.gitignore排除）
-├── input2/                    # 更多输入数据（.gitignore排除）
+│   ├── 需求说明.md             # 完整需求文档
+│   └── superpowers/           # 改进计划和设计文档
+├── dist/                      # 编译产物（.gitignore排除）
+├── input/ input2/             # 真实输入数据（.gitignore排除）
 ├── expected_output/           # 预期输出参考（.gitignore排除）
-├── output/output2/output3/    # 程序运行输出（.gitignore排除）
+├── output/ output2/ output3/  # 程序运行输出（.gitignore排除）
 └── .claude/                   # Claude工作区配置（.gitignore排除）
 ```
 
