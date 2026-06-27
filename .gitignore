@@ -17,6 +17,7 @@ __pycache__/
 
 # ===== Claude 个人工作区配置 =====
 .claude/
+.worktrees/
 
 # ===== 操作系统文件 =====
 Thumbs.db
