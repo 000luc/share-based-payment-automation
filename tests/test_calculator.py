@@ -11,7 +11,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from core import 计算总费用, 计算月费用, 计算日费率
 from core import 计算指定月份费用, 计算累计费用
-from core import 构建分摊明细月费用公式
+from core import 构建分摊明细月费用公式, 构建月度sheet标准费用公式, 更新月度sheet标准公式
+from openpyxl import Workbook
 from core import 比例1, 比例2, 比例3, D1, D2, D3
 
 
@@ -148,3 +149,21 @@ def test_分摊明细普通公式包含归属判断和尾差处理():
     assert 'ROUND($N12852*33%,2)-ROUND($N12852*33%/($AK$2-$AJ$2),2)' in 公式
     assert '$N12852-ROUND($N12852*33%,2)-ROUND($N12852*33%,2)' in 公式
     assert 公式.endswith(',2)')
+
+
+def test_月度sheet公式包含归属判断和尾差处理():
+    公式 = 构建月度sheet标准费用公式('Q', 4)
+    assert 公式.startswith('=ROUND(IF(EOMONTH($S$3,0)<$AM$3')
+    assert 'ROUND($Q4*33%,2)-ROUND($Q4*33%/($AM$3-$AL$3),2)' in 公式
+    assert '$Q4-ROUND($Q4*33%,2)-ROUND($Q4*33%,2)' in 公式
+    assert '$AN$3' in 公式 and '$AO$3' in 公式
+    assert 公式.endswith(',2)')
+
+
+def test_更新月度sheet时所有人员都写入新标准公式():
+    ws = Workbook().active
+    ws['B4'] = '张三'
+    ws['B5'] = '李四'
+    更新月度sheet标准公式(ws)
+    assert ws['S4'].value == 构建月度sheet标准费用公式('Q', 4)
+    assert ws['T5'].value == 构建月度sheet标准费用公式('R', 5)

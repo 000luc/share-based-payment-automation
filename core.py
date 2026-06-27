@@ -378,6 +378,38 @@ def 构建分摊明细月费用公式(总费用列, 行号):
     return f'=ROUND({一期}+{二期}+{三期},2)'
 
 
+def 构建月度sheet标准费用公式(总费用列, 行号):
+    """生成月度sheet普通人员S/T列的按归属期标准计提公式。"""
+    c = 总费用列.upper()
+    r = 行号
+    一期 = (
+        f'IF(EOMONTH($S$3,0)<$AM$3,IF(EOMONTH($S$3,0)=EOMONTH($AM$3,-1),'
+        f'ROUND(${c}{r}*33%,2)-ROUND(${c}{r}*33%/($AM$3-$AL$3),2)*(EOMONTH($S$3,-1)-$AL$3),'
+        f'ROUND(${c}{r}*33%/($AM$3-$AL$3),2)*DAY(EOMONTH($S$3,0))),0)'
+    )
+    二期 = (
+        f'IF(EOMONTH($S$3,0)<$AN$3,IF(EOMONTH($S$3,0)=EOMONTH($AN$3,-1),'
+        f'ROUND(${c}{r}*33%,2)-ROUND(${c}{r}*33%/($AN$3-$AL$3),2)*(EOMONTH($S$3,-1)-$AL$3),'
+        f'ROUND(${c}{r}*33%/($AN$3-$AL$3),2)*DAY(EOMONTH($S$3,0))),0)'
+    )
+    三期 = (
+        f'IF(EOMONTH($S$3,0)<$AO$3,IF(EOMONTH($S$3,0)=EOMONTH($AO$3,-1),'
+        f'${c}{r}-ROUND(${c}{r}*33%,2)-ROUND(${c}{r}*33%,2)-'
+        f'ROUND(${c}{r}*34%/($AO$3-$AL$3),2)*(EOMONTH($S$3,-1)-$AL$3),'
+        f'ROUND(${c}{r}*34%/($AO$3-$AL$3),2)*DAY(EOMONTH($S$3,0))),0)'
+    )
+    return f'=ROUND({一期}+{二期}+{三期},2)'
+
+
+def 更新月度sheet标准公式(ws):
+    """将月度sheet所有人员的S/T列统一改为最新归属期计提公式。"""
+    for r in range(4, ws.max_row + 1):
+        if ws.cell(row=r, column=2).value is None:
+            break
+        ws.cell(row=r, column=19, value=构建月度sheet标准费用公式('Q', r))
+        ws.cell(row=r, column=20, value=构建月度sheet标准费用公式('R', r))
+
+
 def 计算日费率(总费用):
     """计算每日费率（三期加总），用于递延所得税的累计费用计算"""
     if 总费用 == 0:
@@ -2217,6 +2249,9 @@ def 增量更新大明细表(源文件路径, 输出路径, 人员列表, 月费
                         pass  # 跳过合并单元格
         else:
             print(f'  警告: {月份名} sheet找不到参考行，S/T列SUMIFS公式未修复')
+
+        # 所有普通行统一使用最新归属期计提公式，不再继承模板中的旧按天公式
+        更新月度sheet标准公式(ws_新)
 
         # 新离职人员在最后月：写入SUMIFS公式（从上账记录拉冲销负数）
         # 上账记录里的冲销条目全部用季末日期，所以只需要在最后月的sheet里写SUMIFS
