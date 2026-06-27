@@ -12,6 +12,25 @@ from datetime import datetime
 
 # 更新日志（从新到旧）
 更新日志 = """
+【v2.2】2026-06-28
+- 新增“复核后重新生成”，从已复核大明细表重建月度Sheet和三类EAS导入模板
+- 生成前逐人逐月核对“分摊明细累计”与“上账记录”，不一致时列出姓名、月份和差额
+- 月度S/T列显示“新归属期计提公式+特殊调整”，调整来源可在“复核调整”Sheet追溯
+- 三类EAS模板生成后按分公司复核，全部一致后才输出文件
+
+【v2.1】2026-06-27
+- 月费用改为按各期归属日控制，归属后停止对应期计提
+- 归属前最后一个月自动补齐日费率四舍五入尾差
+- Python计算、EAS金额、分摊明细累计Q/R公式和一致性校验使用同一规则
+
+【v2.0】2026-06-25
+- 架构拆分：4200行core.py拆分为core_pkg模块包（config_loader/reader/calculator/generator），core.py保持兼容
+- 配置外置：全部业务参数（授予日/行权比例/科目映射/公司编码等）移到config.json，修改参数不再需要改代码
+- 性能优化：薪酬表读取合并，每份文件load_workbook从2次减少为1次
+- 函数拆分：运行季度计提()的数据读取阶段提取为独立的_读取全部输入()函数
+- 单元测试：添加核心计算函数测试9项（总费用/月费用/日费率的正常值和边界条件）
+- 清理调试残留：更新CLAUDE.md中已修复bug状态，金额阈值添加计算说明
+
 【v1.6】2026-04-01
 - 修复月度sheet SUMIFS列：正确检查S/T列(本期期权/限制性)，用参考行动态替换，不再误判Q/R列
 - 新离职人员在最后月自动写入SUMIFS冲销公式（从上账记录拉负数）
@@ -483,13 +502,14 @@ class 主界面(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title('股份支付成本费用计提自动化工具')
-        self.geometry('700x650')
+        self.geometry('700x760')
         self.resizable(False, False)
         self._预匹配数据 = None
 
         # 创建界面
         self._创建输入区()
         self._创建参数区()
+        self._创建复核重生成区()
         self._创建按钮区()
         self._创建日志区()
 
@@ -552,6 +572,18 @@ class 主界面(tk.Tk):
         self.进度条 = ttk.Progressbar(self, length=670, mode='determinate')
         self.进度条.pack(padx=15, pady=5)
 
+    def _创建复核重生成区(self):
+        """复核后重新生成入口。"""
+        框架 = ttk.LabelFrame(self, text='复核后重新生成', padding=10)
+        框架.pack(fill='x', padx=15, pady=5)
+        ttk.Label(框架, text='复核文件:').grid(row=0, column=0, sticky='w')
+        self.复核文件路径 = tk.StringVar(value='')
+        ttk.Entry(框架, textvariable=self.复核文件路径, width=50).grid(row=0, column=1, padx=5)
+        ttk.Button(框架, text='选择文件...', command=self._选择复核文件).grid(row=0, column=2)
+        self.复核重生成按钮 = ttk.Button(
+            框架, text='检查并重新生成', command=self._开始复核重生成)
+        self.复核重生成按钮.grid(row=1, column=1, sticky='w', padx=5, pady=(8, 0))
+
     def _创建日志区(self):
         """日志输出区域"""
         框架 = ttk.LabelFrame(self, text='运行日志', padding=5)
@@ -569,6 +601,58 @@ class 主界面(tk.Tk):
         路径 = filedialog.askdirectory(initialdir=初始目录)
         if 路径:
             变量.set(路径)
+
+    def _选择复核文件(self):
+        路径 = filedialog.askopenfilename(
+            title='选择复核后的股份支付费用分摊文件',
+            filetypes=[('Excel工作簿', '*.xlsx')])
+        if 路径:
+            self.复核文件路径.set(路径)
+
+    def _开始复核重生成(self):
+        if not os.path.isfile(self.复核文件路径.get()):
+            messagebox.showerror('错误', '请选择复核后的股份支付费用分摊文件')
+            return
+        if not self.输出路径.get():
+            messagebox.showerror('错误', '请选择输出文件夹')
+            return
+        os.makedirs(self.输出路径.get(), exist_ok=True)
+        self._清空日志()
+        self._禁用按钮()
+        self._写日志('开始检查复核文件...')
+        threading.Thread(target=self._执行复核重生成, daemon=True).start()
+
+    def _执行复核重生成(self):
+        try:
+            from review_regenerator import 从复核文件重生成
+            结果 = 从复核文件重生成(
+                self.复核文件路径.get(), self.输出路径.get(),
+                self.年份.get(), self.季度.get(), self._进度回调)
+            self.after(0, self._显示复核重生成结果, 结果)
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            self.after(0, self._显示错误, str(e))
+
+    def _显示复核重生成结果(self, 结果):
+        from review_regenerator import 格式化复核问题
+        if not 结果['成功']:
+            self._写日志('检查未通过，未生成任何文件：')
+            for 问题 in 结果.get('问题', []):
+                self._写日志('  ' + 格式化复核问题(问题))
+            self._启用按钮()
+            self.进度标签.config(text='检查未通过')
+            messagebox.showwarning('检查未通过', '分摊明细累计与上账记录不一致，未生成文件。')
+            return
+
+        self._写日志('逐人逐月检查通过')
+        self._写日志('三类导入模板分公司复核通过')
+        self._写日志('输出文件：')
+        for 路径 in 结果['输出文件'].values():
+            self._写日志(f'  {os.path.basename(路径)}')
+        self._启用按钮()
+        self.打开输出按钮.configure(state='normal')
+        messagebox.showinfo('完成', '复核后重新生成完成。')
 
     def _写日志(self, 文本):
         self.日志框.configure(state='normal')
@@ -592,12 +676,14 @@ class 主界面(tk.Tk):
     def _禁用按钮(self):
         self.预匹配按钮.configure(state='disabled')
         self.运行按钮.configure(state='disabled')
+        self.复核重生成按钮.configure(state='disabled')
         self.打开输出按钮.configure(state='disabled')
         self.进度条['value'] = 0
 
     def _启用按钮(self):
         self.预匹配按钮.configure(state='normal')
         self.运行按钮.configure(state='normal')
+        self.复核重生成按钮.configure(state='normal')
 
     def _显示更新日志(self):
         """弹出更新日志窗口"""
