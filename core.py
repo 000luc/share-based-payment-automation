@@ -24,7 +24,7 @@ import json
 import openpyxl
 from openpyxl.utils import get_column_letter
 import calendar
-from datetime import date
+from datetime import date, timedelta
 from collections import defaultdict
 from copy import deepcopy
 
@@ -318,6 +318,64 @@ def 计算月费用(总费用, 月天数):
     日费率2 = round(总费用 * 比例2 / D2, 2)
     日费率3 = round(总费用 * 比例3 / D3, 2)
     return (日费率1 + 日费率2 + 日费率3) * 月天数
+
+
+def 计算累计费用(总费用, 截止日期):
+    """按归属期规则计算截至指定日期累计应确认的费用。"""
+    if 总费用 == 0 or 截止日期 < 授予日:
+        return 0.0
+
+    第一期总额 = round(总费用 * 比例1, 2)
+    第二期总额 = round(总费用 * 比例2, 2)
+    第三期总额 = round(总费用 - 第一期总额 - 第二期总额, 2)
+    累计 = 0.0
+
+    for 比例, 天数, 归属日, 本期总额 in [
+        (比例1, D1, 第一期归属日, 第一期总额),
+        (比例2, D2, 第二期归属日, 第二期总额),
+        (比例3, D3, 第三期归属日, 第三期总额),
+    ]:
+        归属前月末 = 归属日.replace(day=1) - timedelta(days=1)
+        if 截止日期 >= 归属前月末:
+            累计 += 本期总额
+        else:
+            已计提天数 = max(0, (截止日期 - 授予日).days)
+            累计 += round(总费用 * 比例 / 天数, 2) * 已计提天数
+
+    return round(累计, 2)
+
+
+def 计算指定月份费用(总费用, 年, 月):
+    """计算指定自然月费用；归属前最后一个月自动补齐本期尾差。"""
+    月末 = date(年, 月, calendar.monthrange(年, 月)[1])
+    上月末 = 月末.replace(day=1) - timedelta(days=1)
+    return round(计算累计费用(总费用, 月末) - 计算累计费用(总费用, 上月末), 2)
+
+
+def 构建分摊明细月费用公式(总费用列, 行号):
+    """生成“分摊明细累计”普通人员Q/R列的按归属期计提公式。"""
+    c = 总费用列.upper()
+    r = 行号
+    一期 = (
+        f'IF(EOMONTH(T{r},0)<$AK$2,IF(EOMONTH(T{r},0)=EOMONTH($AK$2,-1),'
+        f'ROUND(${c}{r}*33%,2)-ROUND(${c}{r}*33%/($AK$2-$AJ$2),2)*(EOMONTH(T{r},-1)-$AJ$2),'
+        f'ROUND(${c}{r}*33%/($AK$2-$AJ$2),2)*IF(ROW()=3,DAY(EOMONTH(T{r},0))-1,'
+        f'DAY(EOMONTH(T{r},0)))),0)'
+    )
+    二期 = (
+        f'IF(EOMONTH(T{r},0)<$AL$2,IF(EOMONTH(T{r},0)=EOMONTH($AL$2,-1),'
+        f'ROUND(${c}{r}*33%,2)-ROUND(${c}{r}*33%/($AL$2-$AJ$2),2)*(EOMONTH(T{r},-1)-$AJ$2),'
+        f'ROUND(${c}{r}*33%/($AL$2-$AJ$2),2)*IF(ROW()=3,DAY(EOMONTH(T{r},0))-1,'
+        f'DAY(EOMONTH(T{r},0)))),0)'
+    )
+    三期 = (
+        f'IF(EOMONTH(T{r},0)<$AM$2,IF(EOMONTH(T{r},0)=EOMONTH($AM$2,-1),'
+        f'${c}{r}-ROUND(${c}{r}*33%,2)-ROUND(${c}{r}*33%,2)-'
+        f'ROUND(${c}{r}*34%/($AM$2-$AJ$2),2)*(EOMONTH(T{r},-1)-$AJ$2),'
+        f'ROUND(${c}{r}*34%/($AM$2-$AJ$2),2)*IF(ROW()=3,DAY(EOMONTH(T{r},0))-1,'
+        f'DAY(EOMONTH(T{r},0)))),0)'
+    )
+    return f'=ROUND({一期}+{二期}+{三期},2)'
 
 
 def 计算日费率(总费用):
@@ -639,9 +697,8 @@ def 计算全部人员月费用(人员列表, 三个月):
 
         for 年, 月 in 三个月:
             月份名 = f'{年}{月:02d}'
-            月天数 = calendar.monthrange(年, 月)[1]
-            期权金额 = round(计算月费用(期权总, 月天数), 2)
-            限制性金额 = round(计算月费用(限制性总, 月天数), 2)
+            期权金额 = 计算指定月份费用(期权总, 年, 月)
+            限制性金额 = 计算指定月份费用(限制性总, 年, 月)
             月费用表[(人['姓名'], 月份名)] = (期权金额, 限制性金额, 期权总, 限制性总)
 
     return 月费用表
@@ -1089,7 +1146,8 @@ def 计算递延所得税(人员列表, 收盘价, 行权价, 授予价, 累计�
             人['期权数量'], 人['期权公允价值'], 人['离职率'],
             人['系数2024'], 人['系数2025'], 人['系数2026']
         )
-        累计期权 = round(计算日费率(期权总费用) * 累计天数, 2)
+        截止日期 = 授予日 + timedelta(days=累计天数)
+        累计期权 = 计算累计费用(期权总费用, 截止日期)
 
         期权计入损益 = min(round(期权递延资产, 2), round(累计期权 * 税率, 2))
         期权计入权益 = round(期权递延资产, 2) - 期权计入损益
@@ -1109,7 +1167,7 @@ def 计算递延所得税(人员列表, 收盘价, 行权价, 授予价, 累计�
             人['限制性数量'], 人['限制性公允价值'], 人['离职率'],
             人['系数2024'], 人['系数2025'], 人['系数2026']
         )
-        累计限制性 = round(计算日费率(限制性总费用) * 累计天数, 2)
+        累计限制性 = 计算累计费用(限制性总费用, 截止日期)
 
         限制性计入损益 = min(round(限制性递延资产, 2), round(累计限制性 * 税率, 2))
         限制性计入权益 = round(限制性递延资产, 2) - 限制性计入损益
@@ -2425,11 +2483,8 @@ def 增量更新大明细表(源文件路径, 输出路径, 人员列表, 月费
                     ws_明细.cell(row=r, column=18, value=
                         f'=SUMIFS(上账记录!J:J,上账记录!G:G,B{r},上账记录!A:A,T{r})')
                 else:
-                    天数公式 = f'DAY(EOMONTH(T{r},0))'
-                    ws_明细.cell(row=r, column=17, value=
-                        f'=ROUND($N{r}*33%/($AK$2-$AJ$2),2)*{天数公式}+ROUND($N{r}*33%/($AL$2-$AJ$2),2)*{天数公式}+ROUND($N{r}*34%/($AM$2-$AJ$2),2)*{天数公式}')
-                    ws_明细.cell(row=r, column=18, value=
-                        f'=ROUND($O{r}*33%/($AK$2-$AJ$2),2)*{天数公式}+ROUND($O{r}*33%/($AL$2-$AJ$2),2)*{天数公式}+ROUND($O{r}*34%/($AM$2-$AJ$2),2)*{天数公式}')
+                    ws_明细.cell(row=r, column=17, value=构建分摊明细月费用公式('N', r))
+                    ws_明细.cell(row=r, column=18, value=构建分摊明细月费用公式('O', r))
                 # S列(19)：离职日期
                 if 是新离职 and 姓名 in 离职日期映射:
                     ws_明细.cell(row=r, column=19, value=离职日期映射[姓名])
@@ -2678,11 +2733,10 @@ def _验证大明细表一致性(文件路径, 月份名列表, 人员列表, �
                 Mv = ws_明细.cell(row=r, column=13).value or 0
                 if not all(isinstance(x, (int, float)) for x in [E,F,G,H,J,K,Lv,Mv]):
                     continue
-                N = round(E*K*(1-J)*G*0.33,2)+round(E*Lv*(1-J)*G*0.33,2)+round(E*Mv*(1-J)*G*0.34,2)
-                O = round(F*K*(1-J)*H*0.33,2)+round(F*Lv*(1-J)*H*0.33,2)+round(F*Mv*(1-J)*H*0.34,2)
-                天数 = _cal.monthrange(归属期.year, 归属期.month)[1]
-                明细期权 += (round(N*0.33/D1,2)+round(N*0.33/D2,2)+round(N*0.34/D3,2))*天数
-                明细限制性 += (round(O*0.33/D1,2)+round(O*0.33/D2,2)+round(O*0.34/D3,2))*天数
+                N = 计算总费用(E, G, J, K, Lv, Mv, '是')
+                O = 计算总费用(F, H, J, K, Lv, Mv, '是')
+                明细期权 += 计算指定月份费用(N, 归属期.year, 归属期.month)
+                明细限制性 += 计算指定月份费用(O, 归属期.year, 归属期.month)
 
         上账 = 上账月合计.get(m, [0,0,0])
 
