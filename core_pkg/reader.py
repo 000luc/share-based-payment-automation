@@ -259,6 +259,49 @@ def 读取薪酬表全部信息(薪酬表路径):
     return 公司映射, 薪酬数据
 
 
+def 读取薪酬表完整信息(薪酬表路径):
+    """一次打开薪酬工作簿，读取公司映射、人员信息和部门对照。"""
+    wb = openpyxl.load_workbook(薪酬表路径, read_only=True, data_only=True)
+    try:
+        公司映射 = {}
+        for row in wb['公司账套号'].iter_rows(min_row=2, values_only=True):
+            if row[0] and row[1]:
+                公司映射[str(row[0]).strip()] = str(row[1]).zfill(3)
+
+        薪酬数据 = {}
+        for row in wb['工资表'].iter_rows(min_row=2, values_only=True):
+            if len(row) > 4 and row[4]:
+                薪酬数据[str(row[4]).strip()] = (
+                    str(row[0]).strip() if row[0] else '',
+                    str(row[1]).strip() if row[1] else '',
+                    str(row[2]).strip() if row[2] else '',
+                )
+
+        部门对照 = {}
+        for row in wb['部门对照表'].iter_rows(min_row=2, values_only=True):
+            部门名 = str(row[0]).strip() if row and row[0] else ''
+            if not 部门名:
+                continue
+            费用性质 = str(row[1]).strip() if len(row) > 1 and row[1] else ''
+            核算项目 = []
+            for k in range(4):
+                idx = 2 + k * 3
+                类型 = row[idx] if idx < len(row) and row[idx] else None
+                编码 = row[idx + 1] if idx + 1 < len(row) and row[idx + 1] else None
+                名称 = row[idx + 2] if idx + 2 < len(row) and row[idx + 2] else None
+                if 类型 and str(类型).strip():
+                    核算项目.append((
+                        str(类型).strip(), str(编码).strip(), str(名称).strip()))
+            部门对照[部门名] = (费用性质, 核算项目)
+        return {
+            '公司映射': 公司映射,
+            '薪酬数据': 薪酬数据,
+            '部门对照': 部门对照,
+        }
+    finally:
+        wb.close()
+
+
 def 读取部门对照表(薪酬表路径):
     """
     从薪酬表的'部门对照表'sheet读取部门名称到费用性质和核算项目的映射。
