@@ -491,7 +491,27 @@ class 复核窗口(tk.Toplevel):
         框 = ttk.Frame(self, padding=10)
         框.pack(fill='x')
         ttk.Button(框, text='确认并生成EAS', command=self._确认).pack(side='right')
+        ttk.Button(框, text='导出跨月变动明细', command=self._导出变动明细).pack(side='right', padx=10)
         ttk.Button(框, text='取消', command=self.destroy).pack(side='right', padx=10)
+
+    def _导出变动明细(self):
+        """将跨月变动人员的数据导出为Excel文件"""
+        from movement_exporter import 导出跨月变动
+
+        文件路径 = filedialog.asksaveasfilename(
+            title='保存跨月变动明细',
+            defaultextension='.xlsx',
+            filetypes=[('Excel文件', '*.xlsx')],
+        )
+        if not 文件路径:
+            return
+
+        try:
+            导出跨月变动(文件路径, self.匹配结果, self.变动人员)
+        except ValueError as e:
+            messagebox.showinfo('提示', '没有跨月变动人员数据')
+            return
+        messagebox.showinfo('完成', f'跨月变动明细已保存到\n{文件路径}')
 
     def _确认(self):
         self.确认回调(self.修改记录, self.部门对照修改记录)

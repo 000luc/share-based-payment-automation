@@ -7,6 +7,30 @@ from copy import copy as _copy
 from collections import defaultdict
 
 
+def 补填历史离职日期(ws_上账, 最后一行, 离职姓名集, 离职日期映射):
+    """为离职人员已有的正数上账记录补填离职日期，不覆盖原值。"""
+    补填数 = 0
+    for 行号 in range(3, 最后一行 + 1):
+        姓名值 = ws_上账.cell(row=行号, column=7).value
+        姓名 = str(姓名值).strip() if 姓名值 else ''
+        if 姓名 not in 离职姓名集:
+            continue
+        if ws_上账.cell(row=行号, column=8).value:
+            continue
+        期权 = ws_上账.cell(row=行号, column=9).value or 0
+        限制性 = ws_上账.cell(row=行号, column=10).value or 0
+        if not ((isinstance(期权, (int, float)) and 期权 > 0)
+                or (isinstance(限制性, (int, float)) and 限制性 > 0)):
+            continue
+        离职日 = 离职日期映射.get(姓名)
+        if not 离职日:
+            continue
+        单元格 = ws_上账.cell(row=行号, column=8, value=离职日)
+        单元格.number_format = 'mm-dd-yy'
+        补填数 += 1
+    return 补填数
+
+
 def _复制格式(源cell, 目标cell):
     """从源cell复制字体/填充/边框/对齐/数字格式到目标cell"""
     if 源cell.has_style:

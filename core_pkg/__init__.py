@@ -31,7 +31,7 @@ from .generator import (
     输出季度工作簿, 执行自检, 构建被投编码映射,
 )
 from .updater import (
-    验证大明细表一致性,
+    验证大明细表一致性, 补填历史离职日期,
 )
 
 # 以下函数与 core.py 主流程耦合过深，保留在 core.py 中：
