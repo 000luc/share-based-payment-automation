@@ -4,29 +4,37 @@
 
 优先从 config.json 读取业务参数，不存在时使用硬编码默认值。
 """
-import os
 import json
+import sys
 from datetime import date
+from pathlib import Path
 
 
 # ============================================================
 # 配置文件加载
 # ============================================================
 
-_config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'config.json')
+def 资源路径(文件名):
+    """返回源码目录或PyInstaller临时目录中的资源文件路径。"""
+    打包目录 = getattr(sys, '_MEIPASS', None)
+    基目录 = Path(打包目录) if 打包目录 else Path(__file__).resolve().parents[1]
+    return 基目录 / 文件名
+
+
+_config_path = 资源路径('config.json')
 
 def 加载配置(配置文件路径=None):
     """
     从JSON配置文件加载业务参数。
     如果文件不存在或格式错误，返回空字典，调用方用硬编码默认值。
     """
-    路径 = 配置文件路径 or _config_path
-    if not os.path.exists(路径):
+    路径 = Path(配置文件路径) if 配置文件路径 else _config_path
+    if not 路径.exists():
         return {}
     try:
-        with open(路径, 'r', encoding='utf-8') as f:
+        with 路径.open('r', encoding='utf-8') as f:
             return json.load(f)
-    except (json.JSONDecodeError, PermissionError) as e:
+    except (json.JSONDecodeError, OSError) as e:
         print(f'  警告：配置文件读取失败 ({e})，使用默认参数')
         return {}
 
