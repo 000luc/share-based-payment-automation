@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-from core_pkg.config_loader import 加载配置, 资源路径
+from core_pkg.config_loader import 加载配置, 固定补充人员, 资源路径
 
 
 def test_加载指定配置文件(tmp_path):
@@ -37,3 +37,11 @@ def test_spec显式打包配置和动态模块():
     assert "'review_regenerator'" in spec
     assert "'movement_exporter'" in spec
     assert "'app_info'" in spec
+
+
+def test_固定补充人员来自配置且核心流程不再硬编码():
+    assert 固定补充人员['丁永红'][0] == '广州公司'
+    assert 固定补充人员['张军4'][0] == '广州公司'
+    core源码 = Path('core.py').read_text(encoding='utf-8')
+    assert "'丁永红'" not in core源码
+    assert "'张军4'" not in core源码
