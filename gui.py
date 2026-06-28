@@ -11,6 +11,7 @@ import sys
 from datetime import datetime
 
 from app_info import 更新日志, 窗口标题
+from input_validator import 校验基础参数
 
 
 def _当前季度():
@@ -650,14 +651,12 @@ class 主界面(tk.Tk):
 
     def _验证输入(self):
         """验证输入路径和收盘价"""
-        if not self.输入路径.get() or not os.path.isdir(self.输入路径.get()):
-            messagebox.showerror('错误', '请选择有效的输入文件夹')
-            return False
-        if not self.输出路径.get():
-            messagebox.showerror('错误', '请选择输出文件夹')
-            return False
-        if self.收盘价.get() <= 0:
-            messagebox.showerror('错误', '请输入有效的季末收盘价（必须大于0）')
+        try:
+            校验基础参数(
+                self.输入路径.get(), self.输出路径.get(),
+                self.年份.get(), self.季度.get(), self.收盘价.get())
+        except ValueError as e:
+            messagebox.showerror('输入检查未通过', str(e))
             return False
         return True
 
